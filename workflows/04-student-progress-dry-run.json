@@ -1,0 +1,106 @@
+{
+  "name": "04 Student progress (dry run)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 10
+            }
+          ]
+        }
+      },
+      "name": "Every day at 10:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH t AS (SELECT EXTRACT(EPOCH FROM now())::bigint AS now_s,\n                  (now() AT TIME ZONE 'Asia/Manila')::date AS today)\nSELECT 'IELTS test countdown' AS automation, s.username,\n       'test on ' || to_char(s.ielts_test_date, 'DD Mon YYYY') || ', '\n       || (s.ielts_test_date - t.today) || ' days away ('\n       || CASE WHEN s.ielts_test_date - t.today <= 7 THEN '1-week' ELSE '4-week' END || ' email)' AS reason\n  FROM automation.students s, t\n WHERE s.verified AND NOT s.is_test AND s.ielts_test_date IS NOT NULL\n   AND ((s.ielts_test_date - t.today) BETWEEN 1 AND 7 OR (s.ielts_test_date - t.today) BETWEEN 22 AND 28)\nUNION ALL\nSELECT 'New class notes', s.username, 'new notes: \"' || n.title || '\"'\n  FROM automation.class_notes n JOIN automation.students s ON s.student_id = n.student_id, t\n WHERE s.verified AND NOT s.is_test AND n.published_at > t.now_s - 2 * 86400\nUNION ALL\nSELECT CASE WHEN s.offer_emails THEN 'Review request' ELSE 'Skipped: said no to offer emails' END,\n       s.username, s.lessons_done || ' lessons done'\n  FROM automation.students s\n WHERE s.verified AND NOT s.is_test AND s.lessons_done >= 10\nORDER BY 1, 2",
+        "options": {}
+      },
+      "name": "Find students",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        260,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Builds one Telegram message (HTML) from the rows. DRY RUN: nothing is emailed.\nconst esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst rows = $input.all().map(i => i.json).filter(r => r.automation);\nconst today = DateTime.now().setZone('Asia/Manila').toFormat('ccc d LLL');\nconst groups = {};\nfor (const r of rows) (groups[r.automation] ??= []).push(r);\nlet text = `<b>DRY RUN: student progress, ${today}</b>\\nNothing was emailed. This is who WOULD get an email today:\\n`;\nif (!rows.length) text += '\\nNobody today.';\nfor (const [name, list] of Object.entries(groups)) {\n  text += `\\n<b>${esc(name)} (${list.length}):</b>\\n` + list.map(r => `- ${esc(r.username)}: ${esc(r.reason)}`).join('\\n') + '\\n';\n}\nreturn [{ json: { text } }];\n"
+      },
+      "name": "Write the summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "PASTE-YOUR-CHAT-ID",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "name": "Send Telegram summary",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        780,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Every day at 10:00": {
+      "main": [
+        [
+          {
+            "node": "Find students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find students": {
+      "main": [
+        [
+          {
+            "node": "Write the summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the summary": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Manila"
+  }
+}

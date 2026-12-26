@@ -1,0 +1,45 @@
+{
+  "name": "00 Telegram test",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Run by hand",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "PASTE-YOUR-CHAT-ID",
+        "text": "Hello! n8n is connected to Telegram. Alerts will arrive here.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Send test to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        260,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Run by hand": {
+      "main": [
+        [
+          {
+            "node": "Send test to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {}
+}

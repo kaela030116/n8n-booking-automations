@@ -1,0 +1,108 @@
+{
+  "name": "02 Same-day bookings",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT b.booking_id, b.slot_id, b.username, b.full_name, b.starts_at, b.booked_at,\n       COALESCE(b.changed_at, b.booked_at) AS changed_at\n  FROM automation.bookings b,\n       (SELECT (now() AT TIME ZONE 'Asia/Shanghai')::date AS today) t\n WHERE NOT b.is_test\n   AND (to_timestamp(b.starts_at) AT TIME ZONE 'Asia/Shanghai')::date = t.today\n   AND (to_timestamp(COALESCE(b.changed_at, b.booked_at)) AT TIME ZONE 'Asia/Shanghai')::date = t.today\n   AND b.starts_at > EXTRACT(EPOCH FROM now())::bigint - 3600\n ORDER BY 7",
+        "options": {}
+      },
+      "name": "Lessons booked today for today",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsWithAlreadySeenKeyValues",
+        "dedupeValue": "={{ $json.booking_id + '-' + $json.slot_id }}",
+        "options": {}
+      },
+      "name": "Only bookings not sent yet",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "PASTE-YOUR-CHAT-ID",
+        "text": "=<b>Same-day booking</b>\n{{ $json.full_name ? String($json.full_name ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + ' (' + String($json.username ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + ')' : String($json.username ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }} {{ Number($json.changed_at) - Number($json.booked_at) > 60 ? 'moved a lesson to today.' : 'booked a lesson for today.' }}\n\nLesson: {{ DateTime.fromSeconds(Number($json.starts_at)).setZone('Asia/Shanghai').toFormat('h:mm a') }} today\n{{ Number($json.changed_at) - Number($json.booked_at) > 60 ? 'Moved' : 'Booked' }} at: {{ DateTime.fromSeconds(Number($json.changed_at)).setZone('Asia/Shanghai').toFormat('h:mm a') }}\n(Beijing/Philippine time)",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "name": "Send Telegram alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        780,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Every 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "Lessons booked today for today",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lessons booked today for today": {
+      "main": [
+        [
+          {
+            "node": "Only bookings not sent yet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only bookings not sent yet": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Manila"
+  }
+}

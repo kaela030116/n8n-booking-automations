@@ -1,0 +1,108 @@
+{
+  "name": "01 Unanswered website questions",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, question, language, page_path, created_at FROM automation.unanswered_questions WHERE created_at > EXTRACT(EPOCH FROM now())::bigint - 2 * 86400 ORDER BY id",
+        "options": {}
+      },
+      "name": "Questions from the last 2 days",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsUpToStoredIncrementalKey",
+        "incrementalDedupeValue": "={{ Number($json.id) }}",
+        "options": {}
+      },
+      "name": "Only questions not sent yet",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "PASTE-YOUR-CHAT-ID",
+        "text": "=<b>New question the website assistant couldn't answer:</b>\n\n\"{{ String($json.question ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\"\n\nLanguage: {{ $json.language === 'zh' ? 'Chinese' : 'English' }}\nPage: https://example.com{{ String($json.page_path ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nTime: {{ DateTime.fromSeconds(Number($json.created_at)).setZone('Asia/Manila').toFormat('d LLL, h:mm a') }} (Philippine/Beijing time)",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "name": "Send Telegram alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        780,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Every 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "Questions from the last 2 days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Questions from the last 2 days": {
+      "main": [
+        [
+          {
+            "node": "Only questions not sent yet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only questions not sent yet": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Manila"
+  }
+}

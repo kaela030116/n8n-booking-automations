@@ -1,0 +1,7 @@
+{
+  "name": "n8n-booking-automations",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "bash tests/run.sh" },
+  "devDependencies": { "luxon": "^3.5.0" }
+}
