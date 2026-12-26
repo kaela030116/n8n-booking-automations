@@ -32,10 +32,10 @@ flowchart LR
 
 An alert, filled with the sample data:
 
-> **Same-day booking**
+> **Same-day booking**<br>
 > sample_eva moved a lesson to today.
 >
-> Lesson: 11:45 PM today
+> Lesson: 11:45 PM today<br>
 > Moved at: 12:02 AM
 
 ## Decisions I would explain in an interview
